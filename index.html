@@ -50,7 +50,7 @@ header h1{font-size:26px;line-height:1.15}
 .tick[aria-checked=true] i{background:var(--blue);border-color:var(--blue);color:var(--on)}
 .open{flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:12px 0;min-height:64px}
 .open span{flex:1}
-.open b{display:block;font-weight:600;line-height:1.25}
+.open b{display:block;overflow-wrap:anywhere;font-weight:600;line-height:1.25}
 .done .open b{color:var(--dim)}
 .open[aria-expanded=true] .chev{transform:rotate(90deg)}
 .panel{padding:0 0 18px 44px}
@@ -66,6 +66,11 @@ header h1{font-size:26px;line-height:1.15}
 .big{width:100%;min-height:54px;border-radius:12px;background:var(--blue);color:var(--on);font-weight:700;margin-top:24px}
 .del{background:none;color:var(--red);border:1px solid var(--line)}
 .rs{margin-top:12px}
+.addx{width:100%;min-height:60px;text-align:left;color:var(--blue);font-weight:600;border-bottom:1px solid var(--line)}
+.new{padding:14px 0 6px;border-bottom:1px solid var(--line)}
+.new label{color:var(--dim);font-size:15px}
+.new input{display:block;width:100%;height:50px;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font:inherit;padding:0 12px}
+.pair .red{color:var(--red)}
 .mv{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--bg);min-height:56px;font-weight:600}
 .mv span{flex:1}
 .mv.drag{position:relative;z-index:2;box-shadow:0 6px 18px rgb(0 0 0/.22);border-radius:8px}
@@ -79,6 +84,7 @@ header h1{font-size:26px;line-height:1.15}
 <script>
 {
 /* id, name, sets, reps, extra: each = per side, start = known working weight.
+   To make an exercise she typed in permanent, add it to a list with the id newId() gives its name (x-cable-kickback), so its history carries over.
    gone = swapped out, shown only in workouts where they were logged.
    Ids that match the previous version keep her earlier numbers attached. */
 const L=(id,name,sets,reps,x)=>({id,name,sets,reps,...x});
@@ -143,7 +149,7 @@ const WORKOUTS=[
 ];
 
 /* ---------- saved data ----------
-   sessions[id] = {id,w,start,ts,end?,del?,lifts:{liftId:{done,sets:[{w,r}]}}}   orders = {ts,by:{workoutId:[liftIds]}} */
+   sessions[id] = {id,w,start,ts,end?,del?,extra?:[{id,name}],lifts:{liftId:{done,sets:[{w,r}]}}}   orders = {ts,by:{workoutId:[liftIds]}} */
 const KEY='workouts.v1',STALE=6*36e5;
 let S={sessions:{},orders:{ts:0,by:{}}},old=[],canStore=true;
 const now=()=>Date.now(),copy=o=>JSON.parse(JSON.stringify(o));
@@ -203,7 +209,12 @@ const real=s=>Object.values(s.lifts||{}).some(e=>e.done||e.sets.some(x=>x.r));
 const active=w=>live().find(s=>s.w===w&&!s.end);
 const finished=()=>live().filter(s=>s.end).sort((a,b)=>b.start-a.start);
 const has=e=>!!e&&(e.done||e.sets.some(x=>x.r));
-const liftsOf=s=>{const w=W(s.w);return [...w.lifts,...(w.gone||[]).filter(l=>has(s.lifts[l.id]))];};
+const known=()=>WORKOUTS.flatMap(w=>w.lifts);
+const plain=n=>n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-|-$/g,'');
+const newId=n=>{const k=known().find(l=>plain(l.name)===plain(n));return k?k.id:'x-'+plain(n);}; // same name, same id, so "last time" follows it
+const liftsOf=s=>{const w=W(s.w),a=[...w.lifts,...(w.gone||[]).filter(l=>has(s.lifts[l.id]))];
+  for(const x of s.extra||[])if(!a.some(l=>l.id===x.id))a.push({...(known().find(l=>l.id===x.id)||L(x.id,x.name,3,'')),added:true});
+  return a;};
 const doneCount=s=>liftsOf(s).filter(l=>s.lifts[l.id]&&s.lifts[l.id].done).length;
 function ordered(s){const o=S.orders.by[s.w]||[],a=liftsOf(s);const at=l=>{const i=o.indexOf(l.id);return i<0?1e3+a.indexOf(l):i;};return [...a].sort((a,b)=>at(a)-at(b));}
 function text(sets){ // "30 lb × 10, 10, 9" or one part per weight
@@ -232,7 +243,7 @@ function tidy(){ // a workout left open for hours is over: keep it if anything w
 }
 
 /* ---------- screens ---------- */
-let view='home',cur=null,openId=null,sorting=false,sure=false,all=false;
+let view='home',cur=null,openId=null,sorting=false,sure='',all=false,adding=false,xname='';
 const CHEV='<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>';
 const CHECK='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.5 3.5L14 6"/></svg>';
 const GRIP='<svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h16M3 11h16M3 15h16"/></svg>';
@@ -253,14 +264,15 @@ function workout(){
     const e=cur.lifts[l.id],on=openId===l.id,t=e?text(e.sets):'',done=!!(e&&e.done),id=esc(l.id);
     return `<li class="lift ${done?'done':''}"><div class="row"><button class="tick" id="t-${id}" data-a="tick" data-id="${id}" role="checkbox" aria-checked="${done}" aria-label="${esc(l.name)} complete"><i>${CHECK}</i></button>
     <button class="open" id="o-${id}" data-a="open" data-id="${id}" aria-expanded="${on}"><span><b>${esc(l.name)}</b><span class="dim" id="s-${id}">${esc(t||plan(l))}</span></span>${CHEV}</button></div>${on?panel(l):''}</li>`;}).join('')}</ul>
-  ${cur.end?`<button class="big del" id="del" data-a="del">${sure?'Tap again to delete':'Delete this workout'}</button>`:`<button class="big" id="fin" data-a="finish">Finish workout</button><button class="big del rs" id="rs" data-a="reset">${sure?'Tap again to reset, nothing is saved':'Reset workout'}</button>`}`;
+  ${adding?`<div class="new"><label for="xn">Exercise name</label><input id="xn" type="text" maxlength="60" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${esc(xname)}"><div class="pair"><button id="savex" data-a="savex">Add</button><button id="cancelx" data-a="cancelx">Cancel</button></div></div>`:`<button class="addx" id="addx" data-a="addx">Add an exercise</button>`}
+  ${cur.end?`<button class="big del" id="del" data-a="del">${sure==='del'?'Tap again to delete':'Delete this workout'}</button>`:`<button class="big" id="fin" data-a="finish">Finish workout</button><button class="big del rs" id="rs" data-a="reset">${sure==='reset'?'Tap again to reset, nothing is saved':'Reset workout'}</button>`}`;
 }
-const plan=l=>`${l.sets} sets of ${l.reps}${l.each?' '+l.each:''}`;
+const plan=l=>l.reps?`${l.sets} sets of ${l.reps}${l.each?' '+l.each:''}`:'Added exercise';
 function panel(l){
   const e=entry(l),p=last(l.id,cur.start),id=esc(l.id);
   return `<div class="panel">${e.sets.some(x=>x.r)?`<p class="dim" id="g2-${id}">Goal: ${esc(plan(l))}</p>`:''}${p?`<p class="dim">Last time: ${esc(text(p.sets))}</p>`:''}
-  <div class="sets"><span></span><span class="h">Weight (lb)</span><span class="h">Reps</span>${e.sets.map((x,i)=>`<label for="r-${id}-${i}">Set ${i+1}</label><input id="k-${id}-${i}" data-f="w" data-i="${i}" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="6" aria-label="Set ${i+1} weight in pounds" value="${esc(x.w)}" placeholder="0"><input id="r-${id}-${i}" data-f="r" data-i="${i}" inputmode="numeric" autocomplete="off" enterkeyhint="next" maxlength="3" aria-label="Set ${i+1} reps" value="${esc(x.r)}" placeholder="${esc(l.reps)}">`).join('')}</div>
-  <div class="pair"><button id="add" data-a="add" ${e.sets.length>=10?'disabled':''}>Add set</button><button id="rem" data-a="rem" ${e.sets.length<=1?'disabled':''}>Remove set</button></div></div>`;
+  <div class="sets"><span></span><span class="h">Weight (lb)</span><span class="h">Reps</span>${e.sets.map((x,i)=>`<label for="r-${id}-${i}">Set ${i+1}</label><input id="k-${id}-${i}" data-f="w" data-i="${i}" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="6" aria-label="Set ${i+1} weight in pounds" value="${esc(x.w)}" placeholder="0"><input id="r-${id}-${i}" data-f="r" data-i="${i}" inputmode="numeric" autocomplete="off" enterkeyhint="next" maxlength="3" aria-label="Set ${i+1} reps" value="${esc(x.r)}" placeholder="${esc(l.reps||0)}">`).join('')}</div>
+  <div class="pair"><button id="add" data-a="add" ${e.sets.length>=10?'disabled':''}>Add set</button><button id="rem" data-a="rem" ${e.sets.length<=1?'disabled':''}>Remove set</button></div>${l.added?`<div class="pair"><button class="red" id="rmx" data-a="rmx">${sure==='rmx'?'Tap again to remove it':'Remove exercise'}</button></div>`:''}</div>`;
 }
 function render(top){
   const f=document.activeElement&&document.activeElement.id;
@@ -279,7 +291,8 @@ function quiet(){ // repaint after a background change, never under someone typi
 app.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id;
-  if(a!=='del'&&a!=='reset')sure=false;
+  if(a!==sure)sure='';
+  if(a!=='addx'&&a!=='savex')adding=false;
   if(a==='start'){tidy();cur=active(id)||{id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),w:id,start:now(),ts:now(),lifts:{}};openId=null;sorting=false;view='w';return render(true);}
   if(a==='past'){cur=S.sessions[id];openId=null;sorting=false;view='w';return render(true);}
   if(a==='all'){all=true;return render();}
@@ -287,16 +300,29 @@ app.addEventListener('click',ev=>{
   if(a==='sort'){sorting=!sorting;openId=null;return render(true);}
   if(a==='open'){openId=openId===id?null:id;return render();}
   if(a==='finish'){if(S.sessions[cur.id]){if(real(cur))cur.end=now();else{cur.del=true;cur.lifts={};}touch();}view='home';cur=null;return render(true);}
-  if(a==='del'){if(!sure){sure=true;return render();}sure=false;cur.del=true;cur.lifts={};touch();view='home';cur=null;return render(true);}
-  if(a==='reset'){if(!sure){sure=true;return render();}sure=false;if(S.sessions[cur.id]){cur.del=true;cur.lifts={};touch();}view='home';cur=null;return render(true);}
+  if(a==='del'){if(!sure){sure=a;return render();}sure='';cur.del=true;cur.lifts={};touch();view='home';cur=null;return render(true);}
+  if(a==='addx'){adding=true;xname='';render();return document.getElementById('xn').focus();}
+  if(a==='cancelx')return render();
+  if(a==='savex')return addExercise();
+  if(a==='reset'){if(!sure){sure=a;return render();}sure='';if(S.sessions[cur.id]){cur.del=true;cur.lifts={};touch();}view='home';cur=null;return render(true);}
   const l=liftsOf(cur).find(l=>l.id===(id||openId));if(!l)return;
   const e=entry(l);
   if(a==='tick'){e.done=!e.done;if(e.done&&openId===id)openId=null;}
   if(a==='add')e.sets.push({w:e.sets[e.sets.length-1].w,r:''});
   if(a==='rem')e.sets.pop();
+  if(a==='rmx'){if(!sure&&has(e)){sure=a;return render();}sure='';cur.extra=cur.extra.filter(x=>x.id!==l.id);delete cur.lifts[l.id];openId=null;}
   touch();render();
 });
+function addExercise(){
+  const name=xname.trim().replace(/\s+/g,' '),box=document.getElementById('xn');
+  if(!plain(name))return box.focus();
+  const id=newId(name);
+  if(!liftsOf(cur).some(l=>l.id===id)){(cur.extra=cur.extra||[]).push({id,name});entry(liftsOf(cur).find(l=>l.id===id));touch();}
+  adding=false;openId=id;box.blur();render();
+  document.getElementById(`k-${id}-0`).focus();document.getElementById('o-'+id).scrollIntoView({block:'center'});
+}
 app.addEventListener('input',ev=>{
+  if(ev.target.id==='xn'){xname=ev.target.value;return;}
   const t=ev.target,f=t.dataset.f;if(!f||!cur)return;
   const l=liftsOf(cur).find(l=>l.id===openId);if(!l)return;
   let v=t.value.replace(',','.').replace(f==='w'?/[^\d.]/g:/\D/g,'');
@@ -309,6 +335,7 @@ app.addEventListener('input',ev=>{
 });
 app.addEventListener('focusin',ev=>{if(ev.target.tagName==='INPUT')setTimeout(()=>{try{ev.target.select();}catch(e){}},0);});
 app.addEventListener('keydown',ev=>{
+  if(ev.key==='Enter'&&ev.target.id==='xn'){ev.preventDefault();return addExercise();}
   if(ev.key==='Enter'&&ev.target.tagName==='INPUT'){const a=[...app.querySelectorAll('input')],n=a[a.indexOf(ev.target)+1];if(n)n.focus();else ev.target.blur();}
   const g=ev.target.closest&&ev.target.closest('.grip');
   if(g&&(ev.key==='ArrowUp'||ev.key==='ArrowDown')){ev.preventDefault();const li=g.parentNode,s=ev.key==='ArrowUp'?li.previousElementSibling:li.nextElementSibling;
