@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workouts</title>
+<meta name="claude:search" content="A simple gym workout tracker for a phone. Pick one of five workouts, see its lifts in order, drag to reorder them, check each one off, and log sets, reps and weight. Shows what was lifted last time and keeps past workouts. Plain black and white with a blue accent. Also called a lifting log, gym log or strength training tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Workouts">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f12" media="(prefers-color-scheme: dark)">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0e0f12);--ink:light-dark(#111318,#f3f4f6);--dim:light-dark(#5c626d,#a2a8b3);
+  --line:light-dark(#dfe1e6,#2c2f36);--field:light-dark(#f2f3f5,#1d2026);
+  --blue:light-dark(#1d4ed8,#8fb0ff);--on:light-dark(#fff,#0b1020);--red:light-dark(#b42318,#ff9c92)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+#app{max-width:620px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+h1,h2,p,ul{margin:0;padding:0}
+ul{list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:8px}
+.dim{color:var(--dim);font-size:15px}
+.home h1{font-size:34px;line-height:1.05;padding:calc(28px + env(safe-area-inset-top,0px)) 0 16px}
+.home h2{font-size:20px;padding:36px 0 8px}
+.list>li{border-top:1px solid var(--line)}
+.list>li:last-child{border-bottom:1px solid var(--line)}
+.go{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:18px 0;min-height:60px}
+.go span{flex:1}
+.go b{display:block;font-size:21px;line-height:1.25}
+.past .go{padding:12px 0}.past b{font-size:17px}
+.on{color:var(--blue);font-weight:600}
+.chev{flex:none;width:20px;height:20px;color:var(--dim);transition:transform .15s}
+.saved{padding-top:24px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(8px + env(safe-area-inset-top,0px)) 0 12px;border-bottom:1px solid var(--line)}
+.bar{display:flex;justify-content:space-between}
+.bar button{min-height:44px;color:var(--blue);font-weight:600;display:flex;align-items:center;gap:4px}
+header h1{font-size:26px;line-height:1.15}
+.lift{border-bottom:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:4px}
+.tick{flex:none;width:48px;height:64px;margin-left:-8px;display:grid;place-items:center}
+.tick i{width:30px;height:30px;border-radius:50%;border:2px solid var(--dim);display:grid;place-items:center;color:transparent}
+.tick[aria-checked=true] i{background:var(--blue);border-color:var(--blue);color:var(--on)}
+.open{flex:1;display:flex;align-items:center;gap:10px;text-align:left;padding:12px 0;min-height:64px}
+.open span{flex:1}
+.open b{display:block;font-weight:600;line-height:1.25}
+.done .open b{color:var(--dim)}
+.open[aria-expanded=true] .chev{transform:rotate(90deg)}
+.panel{padding:0 0 18px 44px}
+.sets{display:grid;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding-top:8px}
+.sets label,.sets .h{font-size:15px;color:var(--dim)}
+.sets .h{text-align:center}
+.sets input{width:100%;height:50px;border:1px solid transparent;border-radius:10px;background:var(--field);color:var(--ink);font-family:inherit;font-weight:600;font-size:20px;text-align:center;padding:0 6px}
+.sets input::placeholder{color:var(--dim);font-weight:400;font-size:16px;opacity:1}
+.sets input:focus{outline:0;border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.pair{display:flex;gap:24px;padding-top:6px}
+.pair button{min-height:44px;color:var(--blue);font-weight:600}
+.pair button:disabled{opacity:.4;cursor:default}
+.big{width:100%;min-height:54px;border-radius:12px;background:var(--blue);color:var(--on);font-weight:700;margin-top:24px}
+.del{background:none;color:var(--red);border:1px solid var(--line)}
+.mv{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--bg);min-height:56px;font-weight:600}
+.mv span{flex:1}
+.mv.drag{position:relative;z-index:2;box-shadow:0 6px 18px rgb(0 0 0/.22);border-radius:8px}
+.grip{flex:none;width:56px;height:56px;display:grid;place-items:center;color:var(--dim);touch-action:none;cursor:grab;margin-right:-12px}
+.hint{padding:12px 0}
+@media(prefers-reduced-motion:reduce){.chev{transition:none}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+{
+/* id, name, sets, reps, extra: each = per side, start = known working weight.
+   gone = swapped out, shown only in workouts where they were logged.
+   Ids that match the previous version keep her earlier numbers attached. */
+const L=(id,name,sets,reps,x)=>({id,name,sets,reps,...x});
+const LEG={each:'each leg'},ARM={each:'each arm'},SIDE={each:'each side'};
+const WORKOUTS=[
+{id:'legs',name:'Legs',was:'Legs 1',lifts:[
+  L('heel-elevated-squat','Barbell Back Squat, Heels Elevated',3,'6–10'),
+  L('leg-press-45','Leg Press',3,'10–15'),
+  L('calf-raise-leg-press','Calf Raise on Leg Press',3,'12–20'),
+  L('back-extension','Back Extension',3,'12–15'),
+  L('seated-leg-curl','Seated Leg Curl',3,'10–15'),
+  L('leg-extension','Leg Extension',3,'12–15'),
+  L('bulgarian-split-squat','Bulgarian Split Squat',3,'8–12',LEG)],
+  gone:[L('smith-heel-squat','Smith Machine Squat, Heels Elevated',3,'6–10')]},
+{id:'glutes',name:'Glutes',was:'Legs (Glutes)',lifts:[
+  L('smith-step-up','Smith Machine Step-Up',3,'8–12',LEG),
+  L('smith-deficit-lunge','Smith Machine Deficit Reverse Lunge',3,'8–12',LEG),
+  L('hip-thrust-machine','Hip Thrust Machine',3,'8–12'),
+  L('hip-abduction','Hip Abduction Machine',3,'12–20'),
+  L('hip-adduction','Hip Adduction Machine',3,'12–20'),
+  L('seated-leg-press-sumo','Seated Leg Press, Wide Stance',3,'10–15')]},
+{id:'back',name:'Back, Biceps & Forearms',was:'Back, Biceps, Forearms',lifts:[
+  L('seated-row','Seated Row',3,'8–12'),
+  L('rear-delt-fly','Rear Delt Fly Machine',3,'12–15'),
+  L('close-grip-pulldown','Narrow-Grip Lat Pulldown',3,'8–12'),
+  L('hammer-curl','Dumbbell Hammer Curl',3,'8–12'),
+  L('reverse-bb-curl','Reverse-Grip Barbell Curl',3,'10–15'),
+  L('concentration-curl','Concentration Curl',3,'10–12',ARM),
+  L('db-wrist-curl','Dumbbell Wrist Curl',2,'15–20'),
+  L('incline-db-curl','Incline Dumbbell Curl',3,'10–12'),
+  L('bb-curl-narrow-wide','Barbell Curl, Narrow then Wide',4,'8–12'),
+  L('bb-upright-row','Barbell Upright Row',3,'10–15')],
+  gone:[L('cable-reverse-curl','Reverse-Grip Cable Curl',3,'10–15'),
+  L('cable-bar-curl','Cable Bar Curl',4,'8–12'),
+  L('cable-upright-row','Cable Upright Row',3,'10–15')]},
+{id:'chest',name:'Chest & Core',was:'Chest & Core',lifts:[
+  L('landmine-situp','Landmine Sit-Up',3,'10–15'),
+  L('landmine-rotation','Landmine Rotation',3,'10–12',SIDE),
+  L('landmine-situp-legs-raised','Landmine Sit-Up, Legs Raised',3,'8–12'),
+  L('cable-chop-high-low','Cable Chop, High to Low',3,'10–12',SIDE),
+  L('cable-twist-middle','Cable Twist, Middle',3,'10–12',SIDE),
+  L('pallof-press','Pallof Press',3,'10–12',SIDE),
+  L('cable-chop-low-high','Cable Chop, Low to High',3,'10–12',SIDE),
+  L('ab-crunch-machine','Ab Crunch Machine',3,'12–15'),
+  L('hanging-leg-raise-db','Hanging Leg Raise',3,'8–12'),
+  L('cable-chest-fly','Cable Chest Fly',3,'12–15'),
+  L('flat-db-press','Flat Dumbbell Chest Press',3,'8–12'),
+  L('leg-kicks-db-overhead','Lying Leg Raise, Dumbbell Overhead',3,'10–15')],
+  gone:[L('db-situp-press','Dumbbell Sit-Up to Press',3,'10–15'),
+  L('db-russian-twist','Dumbbell Russian Twist',3,'10–12',SIDE),
+  L('db-crunch-legs-raised','Dumbbell Crunch, Legs Raised',3,'8–12')]},
+{id:'shoulders',name:'Triceps & Shoulders',was:'Triceps & Shoulders',lifts:[
+  L('db-shoulder-press','Dumbbell Shoulder Press',4,'8–12',{start:30}),
+  L('smith-shoulder-press','Smith Machine Shoulder Press',3,'8–12'),
+  L('arnold-press','Arnold Press',3,'10–12'),
+  L('db-lateral-raise','Dumbbell Lateral Raise',3,'12–15'),
+  L('cable-lateral-raise','Cable Lateral Raise',3,'12–15',ARM),
+  L('cable-front-raise','Cable Front Raise',3,'12–15'),
+  L('cable-pushdown-bar','Triceps Pushdown, Straight Bar',3,'10–15'),
+  L('overhead-rope-ext','Overhead Rope Triceps Extension',3,'10–15'),
+  L('cable-side-pressdown','Single-Arm Cable Pressdown',3,'12–15',ARM)]}
+];
+
+/* ---------- saved data ----------
+   sessions[id] = {id,w,start,ts,end?,del?,lifts:{liftId:{done,sets:[{w,r}]}}}   orders = {ts,by:{workoutId:[liftIds]}} */
+const KEY='workouts.v1',STALE=6*36e5;
+let S={sessions:{},orders:{ts:0,by:{}}},old=[],canStore=true;
+const now=()=>Date.now(),copy=o=>JSON.parse(JSON.stringify(o));
+function load(){
+  try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&j.sessions)S={sessions:j.sessions,orders:j.orders||{ts:0,by:{}}};}catch(e){}
+  try{ // numbers and added lifts from the previous version of this page
+    const j=JSON.parse(localStorage.getItem('cleanreps.v1')||'null')||{};
+    old=(Array.isArray(j.sessions)?j.sessions:[]).filter(s=>s&&s.liftId&&Array.isArray(s.reps)&&s.reps.length);
+    for(const [id,d] of Object.entries(j.lifts||{})){if(!d||!d.custom||!d.name)continue;
+      const w=WORKOUTS.find(w=>w.was===d.day)||WORKOUTS[0];
+      if(!w.lifts.some(l=>l.id===id))w.lifts.push(L(id,String(d.name),Number(d.sets)||3,`${Number(d.repMin)||8}–${Number(d.repMax)||12}`));}
+  }catch(e){}
+}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(S));canStore=true;}catch(e){canStore=false;}}
+
+/* ---------- account copy, only where this viewer is allowed to save ---------- */
+let col=null,synced=false,queue=new Set(),timer=0,busy=false;
+function push(id){if(!col)return;queue.add(id);clearTimeout(timer);timer=setTimeout(flush,1200);}
+async function flush(){
+  if(busy||!col)return;busy=true;
+  while(queue.size&&col){
+    const id=queue.values().next().value;queue.delete(id);
+    const d=id==='order'?S.orders:S.sessions[id];if(!d)continue;
+    try{await col.doc(id).set(copy(d));if(!synced){synced=true;quiet();}}
+    catch(e){if(e&&e.code==='unavailable'){queue.add(id);timer=setTimeout(flush,15000);break;}col=null;synced=false;quiet();}
+  }
+  busy=false;
+}
+async function connect(){
+  try{
+    if(!window.claude||!claude.use)return;
+    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    const id=db&&user?await user.id():null;if(!id)return;
+    col=db.collection('data/users/'+id);
+    col.onSnapshot(snap=>{
+      if(snap.metadata.fromCache)return;
+      const seen={};let changed=false;
+      snap.docs.forEach(d=>{const v=d.data();seen[d.id]=v.ts||0;
+        const mine=d.id==='order'?S.orders:S.sessions[d.id];
+        if((v.ts||0)>((mine&&mine.ts)||0)){changed=true;if(d.id==='order')S.orders=copy(v);else S.sessions[d.id]=copy(v);}});
+      for(const s of Object.values(S.sessions))if(!(s.id in seen)||s.ts>seen[s.id])push(s.id);
+      if(S.orders.ts>(seen.order||0))push('order');
+      if(snap.docs.length)synced=true;
+      if(changed){store();if(cur&&S.sessions[cur.id]&&!S.sessions[cur.id].del)cur=S.sessions[cur.id];}
+      quiet();
+    },()=>{col=null;synced=false;quiet();});
+  }catch(e){col=null;}
+}
+
+/* ---------- helpers ---------- */
+const app=document.getElementById('app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const W=id=>WORKOUTS.find(w=>w.id===id);
+const day=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const live=()=>Object.values(S.sessions).filter(s=>s&&!s.del&&W(s.w));
+const real=s=>Object.values(s.lifts||{}).some(e=>e.done||e.sets.some(x=>x.r));
+const active=w=>live().find(s=>s.w===w&&!s.end);
+const finished=()=>live().filter(s=>s.end).sort((a,b)=>b.start-a.start);
+const has=e=>!!e&&(e.done||e.sets.some(x=>x.r));
+const liftsOf=s=>{const w=W(s.w);return [...w.lifts,...(w.gone||[]).filter(l=>has(s.lifts[l.id]))];};
+const doneCount=s=>liftsOf(s).filter(l=>s.lifts[l.id]&&s.lifts[l.id].done).length;
+function ordered(s){const o=S.orders.by[s.w]||[],a=liftsOf(s);const at=l=>{const i=o.indexOf(l.id);return i<0?1e3+a.indexOf(l):i;};return [...a].sort((a,b)=>at(a)-at(b));}
+function text(sets){ // "30 lb × 10, 10, 9" or one part per weight
+  const parts=[];
+  for(const x of sets){if(!x.r)continue;const p=parts[parts.length-1];if(p&&p.w===x.w)p.r.push(x.r);else parts.push({w:x.w,r:[x.r]});}
+  return parts.map(p=>(p.w?p.w+' lb × ':'')+p.r.join(', ')+(p.w?'':' reps')).join(' · ');
+}
+function last(id,before){
+  let best=null;
+  for(const s of live()){const e=s.lifts[id];if(s.start<before&&e&&e.sets.some(x=>x.r)&&(!best||s.start>best.t))best={t:s.start,sets:e.sets};}
+  for(const s of old)if(s.liftId===id&&s.ts<before&&(!best||s.ts>best.t))best={t:s.ts,sets:s.reps.map(r=>({w:s.weight?String(s.weight):'',r:String(r)}))};
+  return best;
+}
+function entry(l){ // the sets for one lift in the open workout, weights filled from last time
+  if(cur.lifts[l.id])return cur.lifts[l.id];
+  const p=last(l.id,cur.start),used=p?p.sets.filter(x=>x.r):[];
+  const w=i=>used.length?(used[i]||used[used.length-1]).w:l.start?String(l.start):'';
+  return cur.lifts[l.id]={done:false,sets:Array.from({length:l.sets},(_,i)=>({w:w(i),r:''}))};
+}
+function touch(){cur.ts=now();S.sessions[cur.id]=cur;store();push(cur.id);}
+function tidy(){ // a workout left open for hours is over: keep it if anything was logged
+  let hit=false;
+  for(const s of live())if(!s.end&&now()-s.ts>STALE){hit=true;if(real(s))s.end=s.ts;else s.del=true;s.ts=now();if(s.del)s.lifts={};push(s.id);if(cur&&cur.id===s.id){cur=null;view='home';}}
+  if(hit)store();
+  return hit;
+}
+
+/* ---------- screens ---------- */
+let view='home',cur=null,openId=null,sorting=false,sure=false,all=false;
+const CHEV='<svg class="chev" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>';
+const CHECK='<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5l3.5 3.5L14 6"/></svg>';
+const GRIP='<svg width="22" height="22" viewBox="0 0 22 22" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h16M3 11h16M3 15h16"/></svg>';
+function home(){
+  const past=finished(),shown=all?past:past.slice(0,10);
+  return `<div class="home"><h1>Workouts</h1><ul class="list">${WORKOUTS.map(w=>{
+    const a=active(w.id),p=past.find(s=>s.w===w.id);
+    return `<li><button class="go" id="w-${w.id}" data-a="start" data-id="${w.id}"><span><b>${esc(w.name)}</b>${a?`<span class="dim on">In progress, ${doneCount(a)} of ${liftsOf(a).length} done</span>`:`<span class="dim">${w.lifts.length} lifts${p?`, last done ${day(p.start)}`:''}</span>`}</span>${CHEV}</button></li>`;}).join('')}</ul>
+  ${past.length?`<h2>Past workouts</h2><ul class="list past">${shown.map(s=>`<li><button class="go" id="p-${esc(s.id)}" data-a="past" data-id="${esc(s.id)}"><span><b>${esc(W(s.w).name)}</b><span class="dim">${day(s.start)}, ${doneCount(s)} of ${liftsOf(s).length} lifts</span></span>${CHEV}</button></li>`).join('')}</ul>${past.length>shown.length?`<div class="pair"><button id="all" data-a="all">Show all ${past.length}</button></div>`:''}`:''}
+  <p class="dim saved" id="saved">${where()}</p></div>`;
+}
+const where=()=>synced?'Saved to your account.':canStore?'Saved on this phone.':'This browser is not saving. Turn off private browsing to keep your log.';
+function workout(){
+  const w=W(cur.w),lifts=ordered(cur);
+  const head=`<header><div class="bar"><button id="back" data-a="back"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4l-6 6 6 6"/></svg>Workouts</button><button id="sort" data-a="sort">${sorting?'Done':'Reorder'}</button></div><h1>${esc(w.name)}</h1><p class="dim">${cur.end?day(cur.start)+', ':''}${doneCount(cur)} of ${lifts.length} done</p></header>`;
+  if(sorting)return head+`<p class="dim hint">Drag a lift to move it.</p><ul id="mvs">${lifts.map(l=>`<li class="mv" data-id="${esc(l.id)}"><span>${esc(l.name)}</span><button class="grip" id="g-${esc(l.id)}" aria-label="Move ${esc(l.name)}. Use the up and down arrow keys.">${GRIP}</button></li>`).join('')}</ul>`;
+  return head+`<ul>${lifts.map(l=>{
+    const e=cur.lifts[l.id],on=openId===l.id,t=e?text(e.sets):'',done=!!(e&&e.done),id=esc(l.id);
+    return `<li class="lift ${done?'done':''}"><div class="row"><button class="tick" id="t-${id}" data-a="tick" data-id="${id}" role="checkbox" aria-checked="${done}" aria-label="${esc(l.name)} complete"><i>${CHECK}</i></button>
+    <button class="open" id="o-${id}" data-a="open" data-id="${id}" aria-expanded="${on}"><span><b>${esc(l.name)}</b><span class="dim" id="s-${id}">${esc(t||plan(l))}</span></span>${CHEV}</button></div>${on?panel(l):''}</li>`;}).join('')}</ul>
+  ${cur.end?`<button class="big del" id="del" data-a="del">${sure?'Tap again to delete':'Delete this workout'}</button>`:`<button class="big" id="fin" data-a="finish">Finish workout</button>`}`;
+}
+const plan=l=>`${l.sets} sets of ${l.reps}${l.each?' '+l.each:''}`;
+function panel(l){
+  const e=entry(l),p=last(l.id,cur.start),id=esc(l.id);
+  return `<div class="panel">${e.sets.some(x=>x.r)?`<p class="dim" id="g2-${id}">Goal: ${esc(plan(l))}</p>`:''}${p?`<p class="dim">Last time: ${esc(text(p.sets))}</p>`:''}
+  <div class="sets"><span></span><span class="h">Weight (lb)</span><span class="h">Reps</span>${e.sets.map((x,i)=>`<label for="r-${id}-${i}">Set ${i+1}</label><input id="k-${id}-${i}" data-f="w" data-i="${i}" inputmode="decimal" autocomplete="off" enterkeyhint="next" maxlength="6" aria-label="Set ${i+1} weight in pounds" value="${esc(x.w)}" placeholder="0"><input id="r-${id}-${i}" data-f="r" data-i="${i}" inputmode="numeric" autocomplete="off" enterkeyhint="next" maxlength="3" aria-label="Set ${i+1} reps" value="${esc(x.r)}" placeholder="${esc(l.reps)}">`).join('')}</div>
+  <div class="pair"><button id="add" data-a="add" ${e.sets.length>=10?'disabled':''}>Add set</button><button id="rem" data-a="rem" ${e.sets.length<=1?'disabled':''}>Remove set</button></div></div>`;
+}
+function render(top){
+  const f=document.activeElement&&document.activeElement.id;
+  if(view==='w'&&!cur)view='home';
+  app.innerHTML=view==='w'?workout():home();
+  if(top)scrollTo(0,0);
+  const el=!top&&f&&document.getElementById(f);if(el)el.focus({preventScroll:true});
+}
+function quiet(){ // repaint after a background change, never under someone typing or dragging
+  const a=document.activeElement;
+  if((a&&a.tagName==='INPUT')||drag)return;
+  render();
+}
+
+/* ---------- taps ---------- */
+app.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id;
+  if(a!=='del')sure=false;
+  if(a==='start'){tidy();cur=active(id)||{id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),w:id,start:now(),ts:now(),lifts:{}};openId=null;sorting=false;view='w';return render(true);}
+  if(a==='past'){cur=S.sessions[id];openId=null;sorting=false;view='w';return render(true);}
+  if(a==='all'){all=true;return render();}
+  if(a==='back'){view='home';cur=null;return render(true);}
+  if(a==='sort'){sorting=!sorting;openId=null;return render(true);}
+  if(a==='open'){openId=openId===id?null:id;return render();}
+  if(a==='finish'){if(S.sessions[cur.id]){if(real(cur))cur.end=now();else{cur.del=true;cur.lifts={};}touch();}view='home';cur=null;return render(true);}
+  if(a==='del'){if(!sure){sure=true;return render();}sure=false;cur.del=true;cur.lifts={};touch();view='home';cur=null;return render(true);}
+  const l=liftsOf(cur).find(l=>l.id===(id||openId));if(!l)return;
+  const e=entry(l);
+  if(a==='tick'){e.done=!e.done;if(e.done&&openId===id)openId=null;}
+  if(a==='add')e.sets.push({w:e.sets[e.sets.length-1].w,r:''});
+  if(a==='rem')e.sets.pop();
+  touch();render();
+});
+app.addEventListener('input',ev=>{
+  const t=ev.target,f=t.dataset.f;if(!f||!cur)return;
+  const l=liftsOf(cur).find(l=>l.id===openId);if(!l)return;
+  let v=t.value.replace(',','.').replace(f==='w'?/[^\d.]/g:/\D/g,'');
+  if(f==='w'){const p=v.split('.');if(p.length>2)v=p[0]+'.'+p.slice(1).join('');}
+  if(v!==t.value)t.value=v;
+  const e=entry(l),i=+t.dataset.i,was=e.sets[i][f];e.sets[i][f]=v;
+  if(f==='w')for(let j=i+1;j<e.sets.length&&!e.sets[j].r&&e.sets[j].w===was;j++){e.sets[j].w=v;document.getElementById(`k-${l.id}-${j}`).value=v;}
+  document.getElementById('s-'+l.id).textContent=text(e.sets)||plan(l);
+  touch();
+});
+app.addEventListener('focusin',ev=>{if(ev.target.tagName==='INPUT')setTimeout(()=>{try{ev.target.select();}catch(e){}},0);});
+app.addEventListener('keydown',ev=>{
+  if(ev.key==='Enter'&&ev.target.tagName==='INPUT'){const a=[...app.querySelectorAll('input')],n=a[a.indexOf(ev.target)+1];if(n)n.focus();else ev.target.blur();}
+  const g=ev.target.closest&&ev.target.closest('.grip');
+  if(g&&(ev.key==='ArrowUp'||ev.key==='ArrowDown')){ev.preventDefault();const li=g.parentNode,s=ev.key==='ArrowUp'?li.previousElementSibling:li.nextElementSibling;
+    if(s){if(ev.key==='ArrowUp')s.before(li);else s.after(li);g.focus();keepOrder();}}
+});
+
+/* ---------- drag to reorder ---------- */
+let drag=null;
+function keepOrder(){S.orders.by[cur.w]=[...document.querySelectorAll('#mvs .mv')].map(li=>li.dataset.id);S.orders.ts=now();store();push('order');}
+function follow(){
+  if(!drag)return;
+  const {li,y}=drag;
+  if(y<130)scrollBy(0,-8);else if(y>innerHeight-60)scrollBy(0,8);
+  li.style.transform='';
+  for(;;){const p=li.previousElementSibling;if(!p)break;const r=p.getBoundingClientRect();if(y<r.top+r.height/2)p.before(li);else break;}
+  for(;;){const n=li.nextElementSibling;if(!n)break;const r=n.getBoundingClientRect();if(y>r.top+r.height/2)n.after(li);else break;}
+  const r=li.getBoundingClientRect();li.style.transform=`translateY(${y-r.top-drag.off}px)`;
+  drag.raf=requestAnimationFrame(follow);
+}
+app.addEventListener('pointerdown',ev=>{
+  const g=ev.target.closest('.grip');if(!g||drag||ev.button)return;
+  ev.preventDefault();const li=g.parentNode;
+  drag={li,y:ev.clientY,off:ev.clientY-li.getBoundingClientRect().top,id:ev.pointerId};li.classList.add('drag');follow();
+});
+addEventListener('pointermove',ev=>{if(drag&&ev.pointerId===drag.id)drag.y=ev.clientY;});
+function drop(ev){if(!drag||ev.pointerId!==drag.id)return;cancelAnimationFrame(drag.raf);drag.li.classList.remove('drag');drag.li.style.transform='';drag=null;keepOrder();}
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(tidy())render(true);}else flush();});
+
+function start(h){
+  load();
+  if(h&&h.S&&!Object.keys(S.sessions).length)S=copy(h.S);
+  if(h&&h.view==='w'&&h.cur){cur=S.sessions[h.cur.id]||copy(h.cur);view='w';openId=h.openId||null;}
+  tidy();render();connect();
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+const hot=window.claude&&claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>copy({S,view,cur,openId}));
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data);
+}
+</script>
+</body>
+</html>
