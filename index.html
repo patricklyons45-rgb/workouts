@@ -65,6 +65,7 @@ header h1{font-size:26px;line-height:1.15}
 .pair button:disabled{opacity:.4;cursor:default}
 .big{width:100%;min-height:54px;border-radius:12px;background:var(--blue);color:var(--on);font-weight:700;margin-top:24px}
 .del{background:none;color:var(--red);border:1px solid var(--line)}
+.rs{margin-top:12px}
 .mv{display:flex;align-items:center;border-bottom:1px solid var(--line);background:var(--bg);min-height:56px;font-weight:600}
 .mv span{flex:1}
 .mv.drag{position:relative;z-index:2;box-shadow:0 6px 18px rgb(0 0 0/.22);border-radius:8px}
@@ -252,7 +253,7 @@ function workout(){
     const e=cur.lifts[l.id],on=openId===l.id,t=e?text(e.sets):'',done=!!(e&&e.done),id=esc(l.id);
     return `<li class="lift ${done?'done':''}"><div class="row"><button class="tick" id="t-${id}" data-a="tick" data-id="${id}" role="checkbox" aria-checked="${done}" aria-label="${esc(l.name)} complete"><i>${CHECK}</i></button>
     <button class="open" id="o-${id}" data-a="open" data-id="${id}" aria-expanded="${on}"><span><b>${esc(l.name)}</b><span class="dim" id="s-${id}">${esc(t||plan(l))}</span></span>${CHEV}</button></div>${on?panel(l):''}</li>`;}).join('')}</ul>
-  ${cur.end?`<button class="big del" id="del" data-a="del">${sure?'Tap again to delete':'Delete this workout'}</button>`:`<button class="big" id="fin" data-a="finish">Finish workout</button>`}`;
+  ${cur.end?`<button class="big del" id="del" data-a="del">${sure?'Tap again to delete':'Delete this workout'}</button>`:`<button class="big" id="fin" data-a="finish">Finish workout</button><button class="big del rs" id="rs" data-a="reset">${sure?'Tap again to reset, nothing is saved':'Reset workout'}</button>`}`;
 }
 const plan=l=>`${l.sets} sets of ${l.reps}${l.each?' '+l.each:''}`;
 function panel(l){
@@ -278,7 +279,7 @@ function quiet(){ // repaint after a background change, never under someone typi
 app.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id;
-  if(a!=='del')sure=false;
+  if(a!=='del'&&a!=='reset')sure=false;
   if(a==='start'){tidy();cur=active(id)||{id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),w:id,start:now(),ts:now(),lifts:{}};openId=null;sorting=false;view='w';return render(true);}
   if(a==='past'){cur=S.sessions[id];openId=null;sorting=false;view='w';return render(true);}
   if(a==='all'){all=true;return render();}
@@ -287,6 +288,7 @@ app.addEventListener('click',ev=>{
   if(a==='open'){openId=openId===id?null:id;return render();}
   if(a==='finish'){if(S.sessions[cur.id]){if(real(cur))cur.end=now();else{cur.del=true;cur.lifts={};}touch();}view='home';cur=null;return render(true);}
   if(a==='del'){if(!sure){sure=true;return render();}sure=false;cur.del=true;cur.lifts={};touch();view='home';cur=null;return render(true);}
+  if(a==='reset'){if(!sure){sure=true;return render();}sure=false;if(S.sessions[cur.id]){cur.del=true;cur.lifts={};touch();}view='home';cur=null;return render(true);}
   const l=liftsOf(cur).find(l=>l.id===(id||openId));if(!l)return;
   const e=entry(l);
   if(a==='tick'){e.done=!e.done;if(e.done&&openId===id)openId=null;}
@@ -343,7 +345,12 @@ function start(h){
   if(h&&h.view==='w'&&h.cur){cur=S.sessions[h.cur.id]||copy(h.cur);view='w';openId=h.openId||null;}
   tidy();render();connect();
 }
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){ // look for a new version on each open; refresh only on the main screen, never mid-workout
+  const sw=navigator.serviceWorker,had=!!sw.controller;let fresh=false;
+  const swap=()=>{if(fresh&&view==='home'){fresh=false;location.reload();}};
+  sw.addEventListener('controllerchange',()=>{if(had){fresh=true;swap();}});
+  sw.register('sw.js').then(r=>document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){swap();r.update().catch(()=>{});}})).catch(()=>{});
+}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const hot=window.claude&&claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>copy({S,view,cur,openId}));
